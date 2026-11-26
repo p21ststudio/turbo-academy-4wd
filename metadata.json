@@ -1,0 +1,6 @@
+{
+  "name": "Turbo Academy 4WD",
+  "description": "เกมแต่งรถทามิย่า 3D แนว PS2 เรียนรู้วิชา ป.1-ป.6 เพื่อปลดล็อคชิ้นส่วนระดับตำนาน และแข่งขันมัลติเพลเยอร์เรียลไทม์",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

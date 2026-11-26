@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Racer profile, Star Coins, 8-subject mastery levels, owned and upgraded Mini 4WD parts, daily missions, boss stage, and active car setup.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the racer."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Public racer nickname."
+        },
+        "avatarColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex color for racer badge."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Earned Star Coins balance."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Total racer experience points."
+        },
+        "reputation": {
+          "type": "integer",
+          "description": "Earned racer reputation points from quizzes and races."
+        },
+        "mathLevel": {
+          "type": "integer",
+          "description": "Math mastery grade tier (1 to 6)."
+        },
+        "scienceLevel": {
+          "type": "integer",
+          "description": "Science mastery grade tier (1 to 6)."
+        },
+        "englishLevel": {
+          "type": "integer",
+          "description": "English mastery grade tier (1 to 6)."
+        },
+        "artLevel": {
+          "type": "integer",
+          "description": "Art mastery grade tier (1 to 6)."
+        },
+        "spatialLevel": {
+          "type": "integer",
+          "description": "Spatial reasoning mastery grade tier (1 to 6)."
+        },
+        "generalLevel": {
+          "type": "integer",
+          "description": "General knowledge mastery grade tier (1 to 6)."
+        },
+        "nutritionLevel": {
+          "type": "integer",
+          "description": "Food & nutrition mastery grade tier (1 to 6)."
+        },
+        "healthLevel": {
+          "type": "integer",
+          "description": "Health education mastery grade tier (1 to 6)."
+        },
+        "totalWins": {
+          "type": "integer",
+          "description": "Total multiplayer and boss race wins."
+        },
+        "totalRaces": {
+          "type": "integer",
+          "description": "Total completed races."
+        },
+        "ownedPartIds": {
+          "type": "array",
+          "description": "List of unlocked/purchased part IDs (max 120)."
+        },
+        "partLevels": {
+          "type": "object",
+          "description": "Map of part ID to upgrade level (1 to 5, up to 80 parts)."
+        },
+        "equippedSetup": {
+          "type": "object",
+          "description": "Active Mini 4WD car parts, decal, number, and mass balance configuration."
+        },
+        "bossStage": {
+          "type": "integer",
+          "description": "Current Story Cup Boss Rival stage (1 to 7)."
+        },
+        "streakCount": {
+          "type": "integer",
+          "description": "Consecutive active days count."
+        },
+        "lastPlayDate": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Last active date key YYYY-MM-DD."
+        },
+        "dailyMissionsDate": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Date key YYYY-MM-DD for current daily missions."
+        },
+        "dailyMissionProgress": {
+          "type": "object",
+          "description": "Map of daily mission IDs to progress counters."
+        },
+        "claimedMissionIds": {
+          "type": "array",
+          "description": "List of daily mission IDs claimed today."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarColor",
+        "coins",
+        "xp",
+        "reputation",
+        "mathLevel",
+        "scienceLevel",
+        "englishLevel",
+        "artLevel",
+        "spatialLevel",
+        "generalLevel",
+        "nutritionLevel",
+        "healthLevel",
+        "totalWins",
+        "totalRaces",
+        "ownedPartIds",
+        "partLevels",
+        "equippedSetup",
+        "bossStage",
+        "streakCount",
+        "lastPlayDate",
+        "dailyMissionsDate",
+        "dailyMissionProgress",
+        "claimedMissionIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyLeaderboardEntry": {
+      "title": "DailyLeaderboardEntry",
+      "description": "Daily racer leaderboard entry keyed by YYYY-MM-DD and userId.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "racerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "carName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "bodyColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "dailyPoints": {
+          "type": "integer"
+        },
+        "bestLapMs": {
+          "type": "integer"
+        },
+        "wins": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "dateKey",
+        "racerName",
+        "carName",
+        "bodyColor",
+        "dailyPoints",
+        "bestLapMs",
+        "wins",
+        "updatedAt"
+      ]
+    },
+    "WeeklyTournamentEntry": {
+      "title": "WeeklyTournamentEntry",
+      "description": "Weekly special tournament entry keyed by ISO week YYYY-Www and userId.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weekKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 8,
+          "pattern": "^[0-9]{4}-W[0-9]{2}$"
+        },
+        "racerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "carName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "motorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "gearName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "bestLapMs": {
+          "type": "integer"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "attempts": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "weekKey",
+        "racerName",
+        "carName",
+        "motorName",
+        "gearName",
+        "bestLapMs",
+        "score",
+        "attempts",
+        "updatedAt"
+      ]
+    },
+    "RaceHistoryRecord": {
+      "title": "RaceHistoryRecord",
+      "description": "Individual completed race telemetry record under a user profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["practice", "multiplayer", "tournament", "boss", "custom"]
+        },
+        "lapTimeMs": {
+          "type": "integer"
+        },
+        "rank": {
+          "type": "integer"
+        },
+        "coinsEarned": {
+          "type": "integer"
+        },
+        "courseOut": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "trackId",
+        "mode",
+        "lapTimeMs",
+        "rank",
+        "coinsEarned",
+        "courseOut",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Racer profile, Star Coins, 8-subject mastery levels, inventory, upgrades, missions, and active setup."
+    },
+    "/users/{userId}/raceHistory/{raceId}": {
+      "schema": { "$ref": "#/entities/RaceHistoryRecord" },
+      "description": "Completed practice, multiplayer, tournament, boss, and custom race logs."
+    },
+    "/dailyLeaderboards/{dateKey}/entries/{userId}": {
+      "schema": { "$ref": "#/entities/DailyLeaderboardEntry" },
+      "description": "Daily racer leaderboard entries partitioned by dateKey YYYY-MM-DD."
+    },
+    "/weeklyTournaments/{weekKey}/entries/{userId}": {
+      "schema": { "$ref": "#/entities/WeeklyTournamentEntry" },
+      "description": "Weekly special tournament standings partitioned by ISO weekKey YYYY-Www."
+    }
+  }
+}
