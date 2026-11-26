@@ -4,6 +4,15 @@ import { CarSetup, RaceRoomState, RaceRoomSummary, RoomRacerState } from '../typ
 
 const TOTAL_LAPS = 3;
 
+export interface RoomEmoteEvent {
+  id: string;
+  clientId: string;
+  racerName: string;
+  emoji: string;
+  label: string;
+  sentAt: number;
+}
+
 export interface MultiplayerCallbacks {
   onConnected: (clientId: string, rooms: RaceRoomSummary[]) => void;
   onDisconnected: () => void;
@@ -11,6 +20,7 @@ export interface MultiplayerCallbacks {
   onRoomState: (room: RaceRoomState) => void;
   onRaceTick: (elapsedMs: number, racers: RoomRacerState[]) => void;
   onRoomLeft: (rooms: RaceRoomSummary[]) => void;
+  onEmote?: (emote: RoomEmoteEvent) => void;
   onError: (message: string) => void;
 }
 
@@ -385,6 +395,11 @@ export function createSupabaseMultiplayerTransport(
           void leaveRoomChannel();
         }
       })
+      .on('broadcast', { event: 'room:emote' }, ({ payload }) => {
+        if (payload && typeof payload === 'object') {
+          cb.onEmote?.(payload as RoomEmoteEvent);
+        }
+      })
       .on('broadcast', { event: 'client:action' }, ({ payload }) => {
         if (payload && typeof payload === 'object') {
           handleHostAction(payload as Record<string, unknown>);
@@ -519,6 +534,25 @@ export function createSupabaseMultiplayerTransport(
           await leaveRoomChannel();
           cb.onRoomLeft(collectLobbyRooms());
         })();
+        return;
+      }
+
+      if (type === 'room:emote') {
+        if (roomChannel) {
+          const emotePayload: RoomEmoteEvent = {
+            id: `${clientId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            clientId,
+            racerName: String(msg.racerName || 'Racer').slice(0, 40),
+            emoji: String(msg.emoji || '🔥').slice(0, 8),
+            label: String(msg.label || '').slice(0, 40),
+            sentAt: Date.now(),
+          };
+          void roomChannel.send({
+            type: 'broadcast',
+            event: 'room:emote',
+            payload: emotePayload,
+          });
+        }
         return;
       }
 

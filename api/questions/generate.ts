@@ -45,7 +45,14 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
     const validGrade = Math.max(1, Math.min(6, Math.round(Number(body.grade) || 1)));
     const subjectLabel = SUBJECT_LABELS[validSubject];
 
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
 
     const prompt = `สร้างโจทย์คำถามปรนัย 4 ตัวเลือก จำนวน 5 ข้อ สำหรับระดับความยากขั้นที่ ${validGrade}/6 วิชา ${subjectLabel}
 บริบทเกม: เกมแต่งรถแข่ง Mini 4WD (เล่นได้ทุกวัย ตั้งแต่วัยประถมจนถึงผู้ใหญ่ — สามารถเชื่อมโยงกับรถแข่ง ล้อ สีสัน รูปทรง สุขภาพนักแข่ง โภชนาการ หรือใช้โจทย์วิชาการมาตรฐานระดับ ${validGrade}/6 ตามหลักสูตรไทย)
@@ -56,28 +63,47 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
 - แต่ละข้อมี 4 ตัวเลือก และมีคำตอบที่ถูกต้องเพียง 1 ข้อ (correctIndex คือ 0, 1, 2 หรือ 3)
 - คำอธิบาย (explanation) กระชับ ไม่เกิน 2 ประโยค`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        systemInstruction:
-          'You are a friendly Thai educator creating accurate, fun, engaging multiple-choice questions across 8 subjects for learners of all ages (levels 1-6).',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              prompt: { type: Type.STRING },
-              choices: { type: Type.ARRAY, items: { type: Type.STRING } },
-              correctIndex: { type: Type.INTEGER },
-              explanation: { type: Type.STRING },
+    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a friendly Thai educator creating accurate, fun, engaging multiple-choice questions across 8 subjects for learners of all ages (levels 1-6).',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  prompt: { type: Type.STRING },
+                  choices: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  correctIndex: { type: Type.INTEGER },
+                  explanation: { type: Type.STRING },
+                },
+                required: ['prompt', 'choices', 'correctIndex', 'explanation'],
+              },
             },
-            required: ['prompt', 'choices', 'correctIndex', 'explanation'],
           },
-        },
-      },
-    });
+        });
+        break;
+      } catch (attemptErr) {
+        lastErr = attemptErr;
+        const msg = attemptErr instanceof Error ? attemptErr.message : String(attemptErr);
+        const isTransient = msg.includes('503') || msg.includes('429') || msg.includes('UNAVAILABLE');
+        if (!isTransient || attempt === 2) {
+          throw attemptErr;
+        }
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+      }
+    }
+
+    if (!response) {
+      throw lastErr || new Error('Gemini unavailable');
+    }
 
     const rawText = (response.text ?? '[]').trim();
     const parsed = JSON.parse(rawText) as Array<{

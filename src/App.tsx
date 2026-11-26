@@ -64,12 +64,28 @@ function formatCloudErrorTh(err: unknown, fallback: string): string {
 }
 
 function AppContent() {
-  const [activeTab, setActiveTab] = useState<AppTab>('garage');
+  const [initialInviteRoomCode, setInitialInviteRoomCode] = useState<string | undefined>(() => {
+    if (typeof window === 'undefined') return undefined;
+    const raw = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
+    return raw && /^[A-Z0-9]{4,8}$/.test(raw) ? raw : undefined;
+  });
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    initialInviteRoomCode ? 'multiplayer' : 'garage'
+  );
   const [showMissions, setShowMissions] = useState(false);
   const [practiceConfig, setPracticeConfig] = useState<{
     trackId?: string;
     mode: 'practice' | 'tournament';
   }>({ mode: 'practice' });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('room')) {
+      url.searchParams.delete('room');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, []);
 
   const [initialGuest] = useState(() => loadOrCreateGuestProfile());
   const [authUser, setAuthUser] = useState<SupabaseAuthUser | null>(null);
@@ -658,6 +674,8 @@ function AppContent() {
         {activeTab === 'multiplayer' && (
           <MultiplayerView
             profile={profile}
+            initialRoomCode={initialInviteRoomCode}
+            onConsumeInitialRoomCode={() => setInitialInviteRoomCode(undefined)}
             onFinishMultiplayer={handleFinishMultiplayer}
           />
         )}

@@ -497,6 +497,59 @@ export function PracticeView({
     );
   };
 
+  const keyboardRef = useRef({
+    showBuilder,
+    raceStatus,
+    handlePerfectLaunchTap,
+    triggerBoost,
+    toggleBrake,
+    cycleCamera,
+  });
+  keyboardRef.current = {
+    showBuilder,
+    raceStatus,
+    handlePerfectLaunchTap,
+    triggerBoost,
+    toggleBrake,
+    cycleCamera,
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const state = keyboardRef.current;
+      if (state.showBuilder) {
+        if (e.code === 'Escape') setShowBuilder(false);
+        return;
+      }
+      if (e.code === 'Space') {
+        if (state.raceStatus === 'countdown') {
+          e.preventDefault();
+          state.handlePerfectLaunchTap();
+        } else if (state.raceStatus === 'racing') {
+          e.preventDefault();
+          state.triggerBoost();
+        }
+      } else if ((e.code === 'KeyB' || e.code === 'ArrowDown') && state.raceStatus === 'racing') {
+        e.preventDefault();
+        state.toggleBrake();
+      } else if (e.code === 'KeyC') {
+        state.cycleCamera();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const handleSaveCustomTrack = () => {
     const newTrack = buildCustomTrackFromModules(builderName, builderModules, builderColor);
     const updated = saveCustomTrack(newTrack);
@@ -809,7 +862,7 @@ export function PracticeView({
                 onClick={handlePerfectLaunchTap}
                 className="pointer-events-auto px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-bold text-base rounded-xl shadow-2xl border-2 border-white animate-bounce cursor-pointer"
               >
-                แตะตอนนี้! PERFECT LAUNCH!
+                แตะ หรือกด Space — PERFECT LAUNCH!
               </button>
             )}
             {perfectLaunch && (
@@ -1107,6 +1160,9 @@ export function PracticeView({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden lg:inline text-[11px] text-slate-400 mr-1">
+              [Space] ออกตัว/Boost · [B] เบรก · [C] กล้อง
+            </span>
             {raceStatus === 'racing' ? (
               <>
                 <button

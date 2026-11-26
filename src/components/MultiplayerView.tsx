@@ -11,12 +11,14 @@ import {
   Trophy,
   DoorOpen,
   Copy,
+  Link2,
 } from 'lucide-react';
 import { TRACKS, getTrackBoostZone, getTrackById } from '../data/tracks';
 import { isSupabaseConfigured } from '../supabase';
 import {
   createSupabaseMultiplayerTransport,
   MultiplayerTransport,
+  RoomEmoteEvent,
 } from '../services/supabaseMultiplayer';
 import {
   RaceRoomState,
@@ -28,8 +30,17 @@ import { soundEngine } from '../utils/sound';
 import { TrackMinimap } from './TrackMinimap';
 import { RaceCameraMode, RaceTrackViewport, TrackRacerVisual } from './three/RaceTrackViewport';
 
+const RACE_EMOTES = [
+  { emoji: '🔥', label: 'สู้ตาย!' },
+  { emoji: '⚡', label: 'แซงแล้ว!' },
+  { emoji: '👏', label: 'เก่งมาก!' },
+  { emoji: '😱', label: 'โค้งนี้เสียว!' },
+] as const;
+
 interface MultiplayerViewProps {
   profile: UserProfile;
+  initialRoomCode?: string;
+  onConsumeInitialRoomCode?: () => void;
   onFinishMultiplayer: (result: {
     trackId: string;
     lapTimeMs: number;
@@ -40,7 +51,12 @@ interface MultiplayerViewProps {
   }) => Promise<void>;
 }
 
-export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerViewProps) {
+export function MultiplayerView({
+  profile,
+  initialRoomCode,
+  onConsumeInitialRoomCode,
+  onFinishMultiplayer,
+}: MultiplayerViewProps) {
   const transportRef = useRef<MultiplayerTransport | null>(null);
   const [connected, setConnected] = useState(false);
   const [clientId, setClientId] = useState<string>('');
@@ -50,24 +66,36 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
 
   const [newRoomName, setNewRoomName] = useState(`ห้องของ ${profile.displayName}`);
   const [newRoomTrackId, setNewRoomTrackId] = useState(TRACKS[0].id);
-  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState(() =>
+    initialRoomCode ? initialRoomCode.toUpperCase() : ''
+  );
   const [cameraMode, setCameraMode] = useState<RaceCameraMode>('chase');
+  const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
+  const [emoteFeed, setEmoteFeed] = useState<RoomEmoteEvent[]>([]);
 
   const [boostEnergy, setBoostEnergy] = useState(100);
   const [boostActive, setBoostActive] = useState(false);
   const [brakeActive, setBrakeActive] = useState(false);
   const recordedFinishRef = useRef<string | null>(null);
+  const pendingInviteRef = useRef<string | null>(
+    initialRoomCode ? initialRoomCode.trim().toUpperCase() : null
+  );
+  const lastEmoteSentRef = useRef<number>(0);
 
   const boostActiveRef = useRef(false);
   boostActiveRef.current = boostActive;
   const brakeActiveRef = useRef(false);
   brakeActiveRef.current = brakeActive;
+  const boostEnergyRef = useRef(100);
+  boostEnergyRef.current = boostEnergy;
   const setupRef = useRef(profile.equippedSetup);
   setupRef.current = profile.equippedSetup;
   const partLevelsRef = useRef(profile.partLevels);
   partLevelsRef.current = profile.partLevels;
   const onFinishMultiplayerRef = useRef(onFinishMultiplayer);
   onFinishMultiplayerRef.current = onFinishMultiplayer;
+  const onConsumeInviteRef = useRef(onConsumeInitialRoomCode);
+  onConsumeInviteRef.current = onConsumeInitialRoomCode;
 
   useEffect(() => {
     let unmounted = false;
@@ -99,7 +127,18 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
       onRoomLeft: (list: RaceRoomSummary[]) => {
         if (unmounted) return;
         setActiveRoom(null);
+        setEmoteFeed([]);
         setRooms(list);
+      },
+      onEmote: (emote: RoomEmoteEvent) => {
+        if (unmounted) return;
+        setEmoteFeed((prev) => [...prev.slice(-2), emote]);
+        soundEngine.playEquip();
+        window.setTimeout(() => {
+          if (!unmounted) {
+            setEmoteFeed((prev) => prev.filter((item) => item.id !== emote.id));
+          }
+        }, 3200);
       },
       onError: (message: string) => {
         if (unmounted) return;
@@ -136,6 +175,7 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
             else if (msg.type === 'room:left') callbacks.onRoomLeft(msg.rooms || []);
             else if (msg.type === 'room:error') callbacks.onError(msg.error || 'เกิดข้อผิดพลาด');
             else if (msg.type === 'race:tick') callbacks.onRaceTick(msg.elapsedMs, msg.racers);
+            else if (msg.type === 'room:emote' && msg.emote) callbacks.onEmote?.(msg.emote);
           } catch (err) {
             console.error('WS parse error:', err);
           }
@@ -340,6 +380,115 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
     transportRef.current?.send(payload);
   };
 
+  // Auto-join room when arriving via shared ?room=XXXXX invite link
+  useEffect(() => {
+    if (initialRoomCode) {
+      const normalized = initialRoomCode.trim().toUpperCase();
+      if (normalized) {
+        pendingInviteRef.current = normalized;
+        setJoinCodeInput(normalized);
+      }
+    }
+  }, [initialRoomCode]);
+
+  useEffect(() => {
+    if (!connected || activeRoom || !pendingInviteRef.current) return;
+    const code = pendingInviteRef.current;
+    pendingInviteRef.current = null;
+    transportRef.current?.send({
+      type: 'room:join',
+      roomId: code,
+      uid: profile.uid,
+      racerName: profile.displayName,
+      setup: setupRef.current,
+      partLevels: partLevelsRef.current,
+    });
+    onConsumeInviteRef.current?.();
+  }, [connected, activeRoom, profile.uid, profile.displayName]);
+
+  const handleSendEmote = (emoji: string, label: string) => {
+    if (!activeRoom) return;
+    const now = Date.now();
+    if (now - lastEmoteSentRef.current < 600) return;
+    lastEmoteSentRef.current = now;
+    sendMsg({
+      type: 'room:emote',
+      racerName: profile.displayName,
+      emoji,
+      label,
+    });
+  };
+
+  const handleCopyValue = (type: 'code' | 'link', text: string) => {
+    navigator.clipboard?.writeText(text);
+    soundEngine.playEquip();
+    setCopiedType(type);
+    window.setTimeout(() => {
+      setCopiedType((cur) => (cur === type ? null : cur));
+    }, 2500);
+  };
+
+  // Desktop keyboard controls during multiplayer session
+  const keyActionRef = useRef<{
+    status: RaceRoomState['status'] | null;
+    sendEmote: (emoji: string, label: string) => void;
+  }>({ status: null, sendEmote: handleSendEmote });
+  keyActionRef.current = {
+    status: activeRoom?.status || null,
+    sendEmote: handleSendEmote,
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const { status, sendEmote } = keyActionRef.current;
+      if (!status) return;
+
+      if (e.code === 'Space' && status === 'racing') {
+        e.preventDefault();
+        if (boostEnergyRef.current >= 20 && !boostActiveRef.current) {
+          brakeActiveRef.current = false;
+          boostActiveRef.current = true;
+          setBrakeActive(false);
+          setBoostActive(true);
+          soundEngine.playBoost();
+        }
+      } else if ((e.code === 'KeyB' || e.code === 'ArrowDown') && status === 'racing') {
+        e.preventDefault();
+        const nextBrake = !brakeActiveRef.current;
+        brakeActiveRef.current = nextBrake;
+        setBrakeActive(nextBrake);
+        if (nextBrake) {
+          boostActiveRef.current = false;
+          setBoostActive(false);
+        }
+      } else if (e.code === 'KeyC') {
+        setCameraMode((m) =>
+          m === 'chase' ? 'stadium' : m === 'stadium' ? 'overhead' : 'chase'
+        );
+      } else if (e.code === 'Digit1') {
+        sendEmote(RACE_EMOTES[0].emoji, RACE_EMOTES[0].label);
+      } else if (e.code === 'Digit2') {
+        sendEmote(RACE_EMOTES[1].emoji, RACE_EMOTES[1].label);
+      } else if (e.code === 'Digit3') {
+        sendEmote(RACE_EMOTES[2].emoji, RACE_EMOTES[2].label);
+      } else if (e.code === 'Digit4') {
+        sendEmote(RACE_EMOTES[3].emoji, RACE_EMOTES[3].label);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const handleCreateRoom = () => {
     sendMsg({
       type: 'room:create',
@@ -490,6 +639,24 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
             <TrackMinimap track={currentTrack} racers={racerVisuals} followRacerId={clientId} />
           </div>
 
+          {/* Live Floating Emote Feed */}
+          {emoteFeed.length > 0 && (
+            <div className="absolute top-12 md:top-14 left-2.5 md:left-1/2 md:-translate-x-1/2 z-20 flex flex-col items-start md:items-center gap-1.5 pointer-events-none">
+              {emoteFeed.map((em) => (
+                <div
+                  key={em.id}
+                  className="px-3 py-1 rounded-lg bg-slate-950/90 border border-amber-400/60 text-white text-xs font-semibold shadow-lg flex items-center gap-1.5"
+                >
+                  <span className="text-base leading-none">{em.emoji}</span>
+                  <span className="text-amber-300 font-bold max-w-[90px] truncate">
+                    {em.racerName}
+                  </span>
+                  <span>{em.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Countdown Overlay */}
           {activeRoom.status === 'countdown' && (
             <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
@@ -563,10 +730,12 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
           )}
 
           {/* Desktop Bottom Race HUD (md+) */}
-          <div className="hidden md:flex absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[92%] max-w-3xl bg-slate-900/95 text-white rounded-xl border border-slate-700 p-3 items-center justify-between gap-4">
-            <div className="flex items-center gap-3 flex-1">
-              <span className="font-mono-num text-2xl font-bold">{me?.speedKmh || 0} km/h</span>
-              <div className="flex-1 max-w-[180px]">
+          <div className="hidden md:flex absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[94%] max-w-4xl bg-slate-900/95 text-white rounded-xl border border-slate-700 p-3 items-center justify-between gap-3">
+            <div className="flex items-center gap-3 flex-1 min-w-0">
+              <span className="font-mono-num text-2xl font-bold shrink-0">
+                {me?.speedKmh || 0} km/h
+              </span>
+              <div className="flex-1 max-w-[160px] min-w-[100px]">
                 <div className="flex justify-between text-[11px] text-slate-300 mb-1">
                   <span>Boost</span>
                   <span className="font-mono-num">{Math.round(boostEnergy)}%</span>
@@ -575,9 +744,25 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
                   <div className="h-full bg-amber-400" style={{ width: `${boostEnergy}%` }} />
                 </div>
               </div>
+              <div className="hidden lg:flex items-center gap-1 border-l border-slate-700 pl-2.5">
+                {RACE_EMOTES.map((em) => (
+                  <button
+                    key={em.emoji}
+                    type="button"
+                    title={em.label}
+                    onClick={() => handleSendEmote(em.emoji, em.label)}
+                    className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-base flex items-center justify-center cursor-pointer transition-transform active:scale-90"
+                  >
+                    {em.emoji}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden xl:inline text-[11px] text-slate-400 mr-1">
+                [Space] Boost · [B] เบรก · [C] กล้อง
+              </span>
               <button
                 type="button"
                 onClick={() =>
@@ -626,61 +811,79 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
         </div>
 
         {/* Mobile Non-Overlapping Bottom Control Dock (< md) */}
-        <div className="md:hidden shrink-0 bg-slate-900 text-white border-t border-slate-700 p-3 flex items-center justify-between gap-2">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-baseline justify-between mb-1">
-              <span className="font-mono-num text-base font-bold">{me?.speedKmh || 0} km/h</span>
-              <span className="font-mono-num text-[11px] text-amber-300">
-                Boost {Math.round(boostEnergy)}%
-              </span>
-            </div>
-            <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
-              <div className="h-full bg-amber-400" style={{ width: `${boostEnergy}%` }} />
+        <div className="md:hidden shrink-0 bg-slate-900 text-white border-t border-slate-700 p-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              {RACE_EMOTES.map((em) => (
+                <button
+                  key={em.emoji}
+                  type="button"
+                  onClick={() => handleSendEmote(em.emoji, em.label)}
+                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs flex items-center gap-1 cursor-pointer active:scale-95"
+                >
+                  <span>{em.emoji}</span>
+                  <span className="text-[10px] text-slate-300">{em.label}</span>
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() =>
-                setCameraMode((m) =>
-                  m === 'chase' ? 'stadium' : m === 'stadium' ? 'overhead' : 'chase'
-                )
-              }
-              className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs cursor-pointer"
-              aria-label="สลับกล้อง"
-            >
-              <Camera className="w-4 h-4 text-sky-400" />
-            </button>
-            <button
-              type="button"
-              disabled={activeRoom.status !== 'racing'}
-              onClick={() => {
-                setBrakeActive((v) => !v);
-                if (!brakeActive) setBoostActive(false);
-              }}
-              className={`px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer border ${
-                brakeActive
-                  ? 'bg-emerald-500 border-emerald-400 text-slate-950'
-                  : 'bg-slate-800 border-slate-700 text-slate-200 disabled:opacity-50'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>เบรก</span>
-            </button>
-            <button
-              type="button"
-              disabled={activeRoom.status !== 'racing' || boostEnergy < 20 || boostActive}
-              onClick={() => {
-                setBrakeActive(false);
-                setBoostActive(true);
-                soundEngine.playBoost();
-              }}
-              className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-display font-bold text-xs rounded-lg flex items-center gap-1 cursor-pointer"
-            >
-              <Zap className="w-4 h-4" />
-              <span>{boostActive ? 'BOOSTING' : 'BOOST'}</span>
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-baseline justify-between mb-1">
+                <span className="font-mono-num text-base font-bold">{me?.speedKmh || 0} km/h</span>
+                <span className="font-mono-num text-[11px] text-amber-300">
+                  Boost {Math.round(boostEnergy)}%
+                </span>
+              </div>
+              <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div className="h-full bg-amber-400" style={{ width: `${boostEnergy}%` }} />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  setCameraMode((m) =>
+                    m === 'chase' ? 'stadium' : m === 'stadium' ? 'overhead' : 'chase'
+                  )
+                }
+                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs cursor-pointer"
+                aria-label="สลับกล้อง"
+              >
+                <Camera className="w-4 h-4 text-sky-400" />
+              </button>
+              <button
+                type="button"
+                disabled={activeRoom.status !== 'racing'}
+                onClick={() => {
+                  setBrakeActive((v) => !v);
+                  if (!brakeActive) setBoostActive(false);
+                }}
+                className={`px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer border ${
+                  brakeActive
+                    ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                    : 'bg-slate-800 border-slate-700 text-slate-200 disabled:opacity-50'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>เบรก</span>
+              </button>
+              <button
+                type="button"
+                disabled={activeRoom.status !== 'racing' || boostEnergy < 20 || boostActive}
+                onClick={() => {
+                  setBrakeActive(false);
+                  setBoostActive(true);
+                  soundEngine.playBoost();
+                }}
+                className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-display font-bold text-xs rounded-lg flex items-center gap-1 cursor-pointer"
+              >
+                <Zap className="w-4 h-4" />
+                <span>{boostActive ? 'BOOSTING' : 'BOOST'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -714,17 +917,40 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
         <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <h2 className="font-display text-xl font-bold text-slate-900">
                   {activeRoom.roomName}
                 </h2>
                 <button
                   type="button"
-                  onClick={() => navigator.clipboard?.writeText(activeRoom.roomId)}
+                  onClick={() => handleCopyValue('code', activeRoom.roomId)}
                   className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs font-mono-num font-bold text-slate-800 flex items-center gap-1 cursor-pointer"
                 >
-                  <span>รหัสห้อง: {activeRoom.roomId}</span>
+                  <span>
+                    {copiedType === 'code' ? 'คัดลอกรหัสแล้ว!' : `รหัสห้อง: ${activeRoom.roomId}`}
+                  </span>
                   <Copy className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleCopyValue(
+                      'link',
+                      `${window.location.origin}/?room=${activeRoom.roomId}`
+                    )
+                  }
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                    copiedType === 'link'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                      : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
+                  }`}
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>
+                    {copiedType === 'link'
+                      ? 'คัดลอกลิงก์แล้ว! ส่งให้เพื่อนได้เลย'
+                      : 'คัดลอกลิงก์ชวนเพื่อน'}
+                  </span>
                 </button>
               </div>
               <p className="text-sm text-slate-600 mt-1">
@@ -789,7 +1015,38 @@ export function MultiplayerView({ profile, onFinishMultiplayer }: MultiplayerVie
             })}
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+          {/* Waiting Room Quick Emote Bar & Feed */}
+          <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium text-slate-500 mr-1">ทักทายในห้อง:</span>
+              {RACE_EMOTES.map((em) => (
+                <button
+                  key={em.emoji}
+                  type="button"
+                  onClick={() => handleSendEmote(em.emoji, em.label)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-800 flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <span>{em.emoji}</span>
+                  <span>{em.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {emoteFeed.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {emoteFeed.map((em) => (
+                  <span
+                    key={em.id}
+                    className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs text-slate-800 font-medium"
+                  >
+                    {em.emoji} <strong>{em.racerName}</strong>: {em.label}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
             <button
               type="button"
               onClick={() =>

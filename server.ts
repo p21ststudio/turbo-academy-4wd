@@ -548,6 +548,25 @@ async function startServer() {
             const finishedCount = room.racers.filter((r) => r.finished).length;
             racer.rank = finishedCount;
           }
+          return;
+        }
+
+        if (msg.type === 'room:emote') {
+          if (!clientInfo.roomId) return;
+          const room = rooms.get(clientInfo.roomId);
+          if (!room) return;
+          const racer = room.racers.find((r) => r.clientId === clientInfo.clientId);
+          broadcastToRoom(room.roomId, {
+            type: 'room:emote',
+            emote: {
+              id: `${clientInfo.clientId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              clientId: clientInfo.clientId,
+              racerName: racer?.racerName || String(msg.racerName || 'Racer').slice(0, 40),
+              emoji: String(msg.emoji || '🔥').slice(0, 8),
+              label: String(msg.label || '').slice(0, 40),
+              sentAt: Date.now(),
+            },
+          });
         }
       } catch (err) {
         console.error('WebSocket message parse error:', err);
