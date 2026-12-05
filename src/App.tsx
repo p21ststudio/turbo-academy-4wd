@@ -51,6 +51,9 @@ function formatCloudErrorTh(err: unknown, fallback: string): string {
   if (raw.includes('SUPABASE_NOT_CONFIGURED')) {
     return 'ยังไม่ได้ตั้งค่า Supabase (VITE_SUPABASE_URL และ VITE_SUPABASE_ANON_KEY) ตอนนี้เล่นในโหมด Guest เซฟอัตโนมัติในเครื่องได้เลยครับ';
   }
+  if (raw.includes('Invalid path specified in request URL') || raw.includes('Invalid URL')) {
+    return 'ค่า VITE_SUPABASE_URL ไม่ถูกต้อง (ต้องเป็น Project URL รูปแบบ https://xxxx.supabase.co จากหน้า Settings > API) ตอนนี้คุณยังเล่นในโหมด Guest ได้ตามปกติครับ';
+  }
   if (raw.includes('provider is not enabled') || raw.includes('Unsupported provider')) {
     return 'ยังไม่ได้เปิดใช้งาน Google Login ใน Supabase Authentication > Providers กรุณาเปิดใช้งานก่อนหรือเล่นในโหมด Guest ได้ทันที';
   }
@@ -187,7 +190,7 @@ function AppContent() {
     if (!authReady || !isSupabaseConfigured) return;
 
     const handleDbError = (err: Error) => {
-      console.error('Supabase subscription error:', err);
+      console.warn('Supabase subscription notice:', err.message);
       setAuthError((prev) =>
         prev || formatCloudErrorTh(err, 'เกิดข้อผิดพลาดในการซิงค์ข้อมูลออนไลน์ชั่วคราว')
       );
