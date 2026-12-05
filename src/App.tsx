@@ -44,6 +44,7 @@ import {
   WeeklyTournamentEntry,
 } from './types/game';
 import { getPartLevel, isPartUnlockedForUser } from './utils/physics';
+import { soundEngine } from './utils/sound';
 
 
 function formatCloudErrorTh(err: unknown, fallback: string): string {
@@ -88,6 +89,19 @@ function AppContent() {
       url.searchParams.delete('room');
       window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     }
+  }, []);
+
+  // Unlock 16-bit SNES Web Audio BGM & SFX smoothly on first user interaction
+  useEffect(() => {
+    const unlock = () => {
+      soundEngine.unlockFromGesture();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
   }, []);
 
   const [initialGuest] = useState(() => loadOrCreateGuestProfile());

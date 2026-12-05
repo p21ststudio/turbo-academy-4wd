@@ -133,7 +133,7 @@ export function MultiplayerView({
       onEmote: (emote: RoomEmoteEvent) => {
         if (unmounted) return;
         setEmoteFeed((prev) => [...prev.slice(-2), emote]);
-        soundEngine.playEquip();
+        soundEngine.playEmote();
         window.setTimeout(() => {
           if (!unmounted) {
             setEmoteFeed((prev) => prev.filter((item) => item.id !== emote.id));
@@ -215,6 +215,16 @@ export function MultiplayerView({
     [activeRoom?.trackId]
   );
 
+  useEffect(() => {
+    const status = activeRoom?.status;
+    soundEngine.setBgmTheme(
+      status === 'countdown' || status === 'racing' ? 'race' : 'garage'
+    );
+    return () => {
+      soundEngine.setBgmTheme('garage');
+    };
+  }, [activeRoom?.status]);
+
   // Local player physics simulation during live WebSocket race
   useEffect(() => {
     if (!activeRoom || activeRoom.status !== 'racing') {
@@ -244,6 +254,7 @@ export function MultiplayerView({
     let localProgress = 0;
     let localSpeed = 12;
     let localEnergy = 100;
+    let lastLapChime = 0;
     let checked1 = false;
     let checked2 = false;
     let checked3 = false;
@@ -283,7 +294,13 @@ export function MultiplayerView({
       localSpeed += (targetKmh - localSpeed) * Math.min(1, dt * 4.5);
       localProgress += (1 / compat.estimatedLapSec) * cornerFactor * boostMul * dt;
 
-      soundEngine.updateMotorSpeed(localSpeed);
+      const wholeLaps = Math.floor(localProgress);
+      if (wholeLaps > lastLapChime && wholeLaps < totalLaps) {
+        lastLapChime = wholeLaps;
+        soundEngine.playLapChime(wholeLaps === totalLaps - 1);
+      }
+
+      soundEngine.updateMotorSpeed(localSpeed, boostActiveRef.current);
 
       let didCourseOut = false;
       const rollCourseOut = () => {
@@ -336,7 +353,7 @@ export function MultiplayerView({
       if (didCourseOut || localProgress >= totalLaps) {
         ended = true;
         soundEngine.stopMotorHum();
-        if (didCourseOut) soundEngine.playWrong();
+        if (didCourseOut) soundEngine.playCourseOut();
         else soundEngine.playUnlockFanfare();
         return;
       }
@@ -470,6 +487,7 @@ export function MultiplayerView({
         if (nextBrake) {
           boostActiveRef.current = false;
           setBoostActive(false);
+          soundEngine.playBrakeScreech();
         }
       } else if (e.code === 'KeyC') {
         setCameraMode((m) =>
@@ -780,8 +798,12 @@ export function MultiplayerView({
                 type="button"
                 disabled={activeRoom.status !== 'racing'}
                 onClick={() => {
-                  setBrakeActive((v) => !v);
-                  if (!brakeActive) setBoostActive(false);
+                  const nextBrake = !brakeActive;
+                  setBrakeActive(nextBrake);
+                  if (nextBrake) {
+                    setBoostActive(false);
+                    soundEngine.playBrakeScreech();
+                  }
                 }}
                 className={`px-3.5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer border transition-colors ${
                   brakeActive
@@ -858,8 +880,12 @@ export function MultiplayerView({
                 type="button"
                 disabled={activeRoom.status !== 'racing'}
                 onClick={() => {
-                  setBrakeActive((v) => !v);
-                  if (!brakeActive) setBoostActive(false);
+                  const nextBrake = !brakeActive;
+                  setBrakeActive(nextBrake);
+                  if (nextBrake) {
+                    setBoostActive(false);
+                    soundEngine.playBrakeScreech();
+                  }
                 }}
                 className={`px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer border ${
                   brakeActive

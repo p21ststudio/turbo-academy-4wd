@@ -1,7 +1,21 @@
-import { Trophy, User, Coins, LogOut, Gift, Flame, Star, HardDrive } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Trophy,
+  User,
+  Coins,
+  LogOut,
+  Gift,
+  Flame,
+  Star,
+  HardDrive,
+  Music,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { DAILY_MISSIONS } from '../data/missions';
 import { getReputationRank } from '../data/partsCatalog';
 import { UserProfile } from '../types/game';
+import { soundEngine } from '../utils/sound';
 
 export type AppTab = 'garage' | 'quest' | 'practice' | 'multiplayer' | 'leaderboard';
 
@@ -34,6 +48,16 @@ export function TopBar({
   onOpenMissions,
   onOpenGuestModal,
 }: TopBarProps) {
+  const [muted, setMuted] = useState(soundEngine.isMuted());
+  const [bgmEnabled, setBgmEnabled] = useState(soundEngine.isBgmEnabled());
+
+  useEffect(() => {
+    return soundEngine.subscribe(() => {
+      setMuted(soundEngine.isMuted());
+      setBgmEnabled(soundEngine.isBgmEnabled());
+    });
+  }, []);
+
   const claimableCount = profile
     ? DAILY_MISSIONS.filter(
         (m) =>
@@ -78,6 +102,40 @@ export function TopBar({
 
       {/* Zone 3: Primary User Action / Profile */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.unlockFromGesture();
+              soundEngine.setBgmEnabled(!bgmEnabled);
+            }}
+            title={bgmEnabled && !muted ? 'ปิดเพลงประกอบ SNES' : 'เปิดเพลงประกอบ SNES'}
+            aria-label="Toggle SNES Music"
+            className={`p-1.5 rounded-md border text-xs cursor-pointer transition-colors ${
+              bgmEnabled && !muted
+                ? 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                : 'bg-slate-100 border-slate-200 text-slate-400 hover:text-slate-600'
+            }`}
+          >
+            <Music className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.setMuted(!muted);
+            }}
+            title={muted ? 'เปิดเสียงทั้งหมด' : 'ปิดเสียงทั้งหมด'}
+            aria-label="Toggle All Sound"
+            className={`p-1.5 rounded-md border text-xs cursor-pointer transition-colors ${
+              !muted
+                ? 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+            }`}
+          >
+            {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
         {profile && (
           <>
             <button

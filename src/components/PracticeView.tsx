@@ -231,6 +231,15 @@ export function PracticeView({
   }, [raceStatus]);
 
   useEffect(() => {
+    soundEngine.setBgmTheme(
+      raceStatus === 'countdown' || raceStatus === 'racing' ? 'race' : 'garage'
+    );
+    return () => {
+      soundEngine.setBgmTheme('garage');
+    };
+  }, [raceStatus]);
+
+  useEffect(() => {
     if (raceStatus !== 'racing') {
       soundEngine.stopMotorHum();
       return;
@@ -243,6 +252,7 @@ export function PracticeView({
     let localElapsed = 0;
     let localSpeed = perfectLaunchRef.current ? carStats.maxKmh * 0.72 : 10;
     let localEnergy = 100;
+    let lastLapChime = 0;
     let courseOutCheckedAtLap1 = false;
     let courseOutCheckedAtLap2 = false;
     let courseOutCheckedAtLap3 = false;
@@ -262,7 +272,7 @@ export function PracticeView({
       setCourseOut(true);
       setSpeedKmh(0);
       setRaceStatus('finished');
-      soundEngine.playWrong();
+      soundEngine.playCourseOut();
       soundEngine.stopMotorHum();
       const res = {
         lapTimeMs: Math.max(3000, Math.round(localElapsed)),
@@ -326,7 +336,13 @@ export function PracticeView({
         setGhostProgress(gProg);
       }
 
-      soundEngine.updateMotorSpeed(localSpeed);
+      const completedWholeLaps = Math.floor(localProgress);
+      if (completedWholeLaps > lastLapChime && completedWholeLaps < totalLaps) {
+        lastLapChime = completedWholeLaps;
+        soundEngine.playLapChime(completedWholeLaps === totalLaps - 1);
+      }
+
+      soundEngine.updateMotorSpeed(localSpeed, boostActiveRef.current);
 
       const checkCourseOut = () => {
         const zoneRiskBonus = boostActiveRef.current
@@ -486,8 +502,12 @@ export function PracticeView({
   const toggleBrake = () => {
     if (raceStatus !== 'racing') return;
     setBrakeActive((v) => {
-      if (!v) setBoostActive(false);
-      return !v;
+      const next = !v;
+      if (next) {
+        setBoostActive(false);
+        soundEngine.playBrakeScreech();
+      }
+      return next;
     });
   };
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -95,6 +95,12 @@ export function GarageView({
   const [previewTrackId, setPreviewTrackId] = useState(TRACKS[0].id);
   const [muted, setMuted] = useState(soundEngine.isMuted());
   const [editingName, setEditingName] = useState(false);
+
+  useEffect(() => {
+    return soundEngine.subscribe(() => {
+      setMuted(soundEngine.isMuted());
+    });
+  }, []);
   const [carNameDraft, setCarNameDraft] = useState(profile.equippedSetup.carName);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [previewParts, setPreviewParts] = useState<Partial<Record<PartCategory, string>>>({});
